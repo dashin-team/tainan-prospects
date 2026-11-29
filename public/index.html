@@ -87,6 +87,27 @@ html.dark .navbtn{background:#15803d;color:#fff!important}
 html.dark .tm-label{background:#1f2937;color:#fff;border-color:#ffb74d}
 html.dark .theme-ctrl a{background:#1f2937}
 
+.layers-ctrl{overflow:visible}
+.layers-ctrl button.layers-toggle{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:#fff;border:0;padding:0;cursor:pointer;color:#1f2937;border-radius:4px}
+.layers-ctrl button.layers-toggle svg{width:20px;height:20px;display:block;pointer-events:none}
+.layers-ctrl button.layers-toggle[aria-expanded="true"]{background:#e8f0fe;color:#0b3d91}
+.layers-panel{display:none;position:absolute;top:calc(100% + 6px);right:0;width:172px;background:#fff;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);padding:8px;z-index:1200;font-size:14px;color:#111;border:1px solid #e2e8f0}
+.layers-ctrl.open .layers-panel{display:block}
+.layers-panel .layers-title{font-size:12px;font-weight:700;color:#475569;padding:2px 6px 6px}
+.layers-panel label{display:flex;align-items:center;gap:8px;margin:0;padding:8px 8px;border-radius:6px;font-size:14px;color:#111;cursor:pointer;line-height:1.2;-webkit-user-select:none;user-select:none}
+.layers-panel label:hover{background:#f1f5f9}
+.layers-panel label.on{background:#e8f0fe;font-weight:700;color:#0b3d91}
+.layers-panel input{margin:0;accent-color:#0b3d91;width:16px;height:16px;flex:0 0 auto}
+.layers-panel .layers-overlay{margin-top:4px;padding-top:10px;border-top:1px solid #e2e8f0}
+html.dark .layers-ctrl button.layers-toggle{background:#1f2937;color:#e8e8e8}
+html.dark .layers-ctrl button.layers-toggle[aria-expanded="true"]{background:#1e3a5f;color:#93c5fd}
+html.dark .layers-panel{background:#161b22;color:#e8e8e8;border-color:#30363d}
+html.dark .layers-panel .layers-title{color:#9aa4b2}
+html.dark .layers-panel label{color:#e8e8e8}
+html.dark .layers-panel label:hover{background:#21262d}
+html.dark .layers-panel label.on{background:#1e3a5f;color:#93c5fd}
+html.dark .layers-panel .layers-overlay{border-top-color:#30363d}
+
 #devToggle{position:absolute;top:58px;left:55px;z-index:1000;display:flex;background:#fff;border-radius:8px;box-shadow:0 2px 6px #0003;overflow:hidden;border:1px solid #c5d0dc;font-size:13px;font-weight:600}
 #devToggle button{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:#334155;padding:7px 10px;cursor:pointer;margin:0;border-radius:0;border-right:1px solid #e2e8f0;line-height:1.2;white-space:nowrap}
 #devToggle button:last-child{border-right:0}
@@ -133,11 +154,28 @@ const ST={"未拜訪":"#9e9e9e","已聯絡":"#1e88e5","有興趣":"#fb8c00","已
 const DS=["南區","北區","東區","中西區","安南區","永康區","安定區","安平區","仁德區","歸仁區"];
 let DB={businesses:[],visits:[],meta:{}},layer,cur=null,online=true;
 const map=L.map('map',{preferCanvas:true}).setView([23.0,120.21],13);
+map.createPane('nlscLabels');
+map.getPane('nlscLabels').style.zIndex=350;
+map.getPane('nlscLabels').style.pointerEvents='none';
+const NLSC_ATTR='<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">國土測繪中心</a>';
+function nlscTile(layer,extra){return L.tileLayer('https://wmts.nlsc.gov.tw/wmts/'+layer+'/default/GoogleMapsCompatible/{z}/{y}/{x}',Object.assign({maxZoom:20,attribution:NLSC_ATTR},extra||{}))}
 const TILE_LIGHT=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
 const TILE_DARK=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>'});
-let _tiles=(document.documentElement.classList.contains('dark')?TILE_DARK:TILE_LIGHT).addTo(map);
+const TILE_EMAP=nlscTile('EMAP');
+const TILE_PHOTO=nlscTile('PHOTO2');
+const TILE_LABELS=nlscTile('EMAP2',{pane:'nlscLabels'});
+let mapBase='default',mapLabels=false,mapLabelsUser=false,_tiles=null;
+try{const b=localStorage.getItem('tp_basemap');if(b==='default'||b==='emap'||b==='photo')mapBase=b;const l=localStorage.getItem('tp_labels');if(l==='1'||l==='0'){mapLabels=l==='1';mapLabelsUser=true}else if(mapBase==='photo')mapLabels=true}catch(e){}
+function saveMapPrefs(){try{localStorage.setItem('tp_basemap',mapBase);if(mapLabelsUser)localStorage.setItem('tp_labels',mapLabels?'1':'0')}catch(e){}}
+function currentBaseTile(){return mapBase==='emap'?TILE_EMAP:mapBase==='photo'?TILE_PHOTO:(document.documentElement.classList.contains('dark')?TILE_DARK:TILE_LIGHT)}
+function syncLayerUi(){const root=document.querySelector('.layers-ctrl');if(!root)return;root.querySelectorAll('input[name="tp_base"]').forEach(el=>{el.checked=el.value===mapBase;const lab=el.closest('label');if(lab)lab.classList.toggle('on',el.checked)});const cb=root.querySelector('#tp_labels');if(cb){cb.checked=!!mapLabels;const lab=cb.closest('label');if(lab)lab.classList.toggle('on',!!mapLabels)}}
+function applyMapLayers(redraw){const next=currentBaseTile();if(_tiles!==next){if(_tiles)map.removeLayer(_tiles);_tiles=next.addTo(map);_tiles.bringToBack()}if(mapBase==='default'&&map.getZoom()>19)map.setZoom(19);if(mapLabels){if(!map.hasLayer(TILE_LABELS))TILE_LABELS.addTo(map)}else if(map.hasLayer(TILE_LABELS))map.removeLayer(TILE_LABELS);if(redraw!==false&&typeof draw==='function'&&DB&&DB.businesses){const c=cur;draw();cur=c}syncLayerUi()}
+function setMapBase(b){if(b!=='default'&&b!=='emap'&&b!=='photo')return;mapBase=b;if(b==='photo'&&!mapLabelsUser)mapLabels=true;saveMapPrefs();applyMapLayers()}
+function setMapLabels(on){mapLabels=!!on;mapLabelsUser=true;saveMapPrefs();applyMapLayers()}
+_tiles=currentBaseTile().addTo(map);
+if(mapLabels)TILE_LABELS.addTo(map);
 function themePref(){try{const s=localStorage.getItem('tp_theme');if(s==='dark'||s==='light')return s}catch(e){}const h=new Date().getHours();return (h>=18||h<6)?'dark':'light'}
-function applyTheme(mode,save){const dark=mode==='dark';document.documentElement.classList.toggle('dark',dark);document.body.classList.toggle('dark',dark);if(save){try{localStorage.setItem('tp_theme',mode)}catch(e){}}if(_tiles)map.removeLayer(_tiles);_tiles=(dark?TILE_DARK:TILE_LIGHT).addTo(map);const b=document.querySelector('.theme-ctrl a');if(b){b.textContent=dark?'☀️':'🌙';b.title=dark?'切換日間模式':'切換夜間模式';b.setAttribute('aria-label',b.title)}if(typeof draw==='function'&&DB&&DB.businesses){const c=cur;draw();cur=c;}}
+function applyTheme(mode,save){const dark=mode==='dark';document.documentElement.classList.toggle('dark',dark);document.body.classList.toggle('dark',dark);if(save){try{localStorage.setItem('tp_theme',mode)}catch(e){}}if(typeof applyMapLayers==='function')applyMapLayers(false);const b=document.querySelector('.theme-ctrl a');if(b){b.textContent=dark?'☀️':'🌙';b.title=dark?'切換日間模式':'切換夜間模式';b.setAttribute('aria-label',b.title)}if(typeof draw==='function'&&DB&&DB.businesses){const c=cur;draw();cur=c;}}
 function toggleTheme(){applyTheme(document.documentElement.classList.contains('dark')?'light':'dark',true)}
 
 const lg=L.control({position:'bottomleft'});lg.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.innerHTML=`<span class=dot style="background:#94a3b8"></span>未開發<br>`+Object.entries(ST).filter(([k])=>k!=='未拜訪').map(([k,c])=>`<span class=dot style="background:${c}"></span>${k}`).join('<br>')+`<br><span class=dot style="background:#60a5fa"></span>已開發（尚無狀態）`;return d};lg.addTo(map);
@@ -184,9 +222,9 @@ function baseFiltered(){const d=$('fd').value,c=$('fc').value,s=$('fs').value,q=
  return DB.businesses.filter(b=>catAllowed(b)&&(!d||b.district===d)&&(!c||catLabel(b)===c)&&(!s||(b.status||'未拜訪')===s)&&(!$('fp').checked||b.phone)&&(!$('fx').checked||catLabel(b)==='工廠')&&(!$('fl').checked||isPL(b))
  &&(!q||hay(b).includes(q.toLowerCase()))&&(!$('ff').checked||((lastVisit(b.id)||{}).next_followup||'9')<=today))}
 function filtered(){const vis=visitSet(),base=baseFiltered();if(devMode==='new')return base.filter(b=>!isDeveloped(b,vis));if(devMode==='done')return base.filter(b=>isDeveloped(b,vis));return base}
-function pinStyle(b,vis){const dev=isDeveloped(b,vis),st=b.status||'未拜訪';
- if(!dev)return {radius:5,color:'#fff',weight:2,fillColor:'#94a3b8',fillOpacity:.8};
- return {radius:7,color:'#fff',weight:2,fillColor:(st&&st!=='未拜訪')?(ST[st]||'#1e88e5'):'#60a5fa',fillOpacity:.92}}
+function pinStyle(b,vis){const dev=isDeveloped(b,vis),st=b.status||'未拜訪',sat=mapBase==='photo';
+ if(!dev)return {radius:sat?6:5,color:'#fff',weight:sat?3:2,fillColor:'#94a3b8',fillOpacity:sat?.95:.8};
+ return {radius:sat?8:7,color:'#fff',weight:sat?3:2,fillColor:(st&&st!=='未拜訪')?(ST[st]||'#1e88e5'):'#60a5fa',fillOpacity:sat?1:.92}}
 function updateDevToggle(){const el=$('devToggle');if(!el)return;const vis=visitSet(),base=baseFiltered(),done=base.filter(b=>isDeveloped(b,vis)).length,neu=base.length-done;
  const lab={all:'全部 '+(base.length),new:'未開發 '+neu,done:'已開發 '+done};
  el.querySelectorAll('button').forEach(btn=>{const v=btn.getAttribute('data-dev');btn.classList.toggle('on',v===devMode);btn.setAttribute('aria-selected',v===devMode?'true':'false');btn.textContent=lab[v]||v});}
@@ -365,6 +403,21 @@ themeCtl.onAdd=()=>{const wrap=L.DomUtil.create('div','leaflet-bar leaflet-contr
  L.DomEvent.disableClickPropagation(wrap);L.DomEvent.disableScrollPropagation(wrap);
  a.addEventListener('click',e=>{e.preventDefault();toggleTheme()});return wrap};
 themeCtl.addTo(map);
+const layersCtl=L.control({position:'topright'});
+layersCtl.onAdd=()=>{const wrap=L.DomUtil.create('div','leaflet-bar leaflet-control layers-ctrl');
+ const btn=L.DomUtil.create('button','layers-toggle',wrap);
+ btn.type='button';btn.title='地圖圖層';btn.setAttribute('aria-label','切換地圖圖層');btn.setAttribute('aria-expanded','false');
+ btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.99 18.54l-7.37-5.73L1 15.27l10.99 8.55L23 15.29l-3.63-2.44-7.38 5.69zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg>';
+ const panel=L.DomUtil.create('div','layers-panel',wrap);
+ panel.setAttribute('role','group');panel.setAttribute('aria-label','地圖圖層');
+ panel.innerHTML='<div class="layers-title">地圖圖層</div><label><input type="radio" name="tp_base" value="default"> 目前地圖</label><label><input type="radio" name="tp_base" value="emap"> 電子地圖</label><label><input type="radio" name="tp_base" value="photo"> 衛星空照</label><label class="layers-overlay"><input type="checkbox" id="tp_labels"> 路名與地標</label>';
+ L.DomEvent.disableClickPropagation(wrap);L.DomEvent.disableScrollPropagation(wrap);
+ function setOpen(open){wrap.classList.toggle('open',open);btn.setAttribute('aria-expanded',open?'true':'false')}
+ btn.addEventListener('click',e=>{e.preventDefault();setOpen(!wrap.classList.contains('open'))});
+ panel.addEventListener('change',e=>{const t=e.target;if(!t)return;if(t.name==='tp_base')setMapBase(t.value);if(t.id==='tp_labels')setMapLabels(t.checked)});
+ document.addEventListener('pointerdown',e=>{if(wrap.classList.contains('open')&&!wrap.contains(e.target))setOpen(false)},true);
+ syncLayerUi();return wrap};
+layersCtl.addTo(map);
 if(document.body)document.body.classList.toggle('dark',document.documentElement.classList.contains('dark'));
 function updateShareBtn(){const b=$('shareBtn');if(!b)return;b.classList.toggle('on',SHARE.on);b.textContent=SHARE.on?'分享中・停止':'分享我的位置';b.title=SHARE.on?'目前正在與同事分享位置，點一下停止':'開始與已登入的同事分享你的位置（預設關閉）'}
 function maybePostPresence(ll,acc){if(!SHARE.on||!ll)return;const now=Date.now(),moved=SHARE.lastLL?map.distance(SHARE.lastLL,ll)>=40:true;if(SHARE.lastPost&&now-SHARE.lastPost<30000&&!moved)return;postPresence(ll,acc)}
