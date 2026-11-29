@@ -1,6 +1,6 @@
 # 台南 團險/產責險 開發追蹤地圖
 
-Leaflet 地圖 + Python 後端（標準函式庫 + openpyxl + pg8000）。
+Leaflet 地圖 + Python 後端（標準函式庫 + openpyxl + pg8000）。地圖可切換目前地圖、國土測繪中心電子地圖與衛星空照，並可疊加路名與地標。
 
 ## 雲端部署（Render 免費 Web Service + Neon 免費 Postgres）
 1. Neon（https://neon.tech，用 GitHub 登入）建立免費專案，區域選 AWS US East 2 (Ohio)，複製 connection string（`postgresql://...?...sslmode=require`）。
